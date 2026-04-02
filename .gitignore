@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# 가상 환경
+.venv/
+venv/
+env/
+
+# 시뮬레이션 결과 파일 (작업 폴더에서 생성됨)
+*.measure.out
+*.wdb
+*.tr0
+*.ac0
+*.dc0
+*.noise0
+*.ic0
+*.raw
+*.log
+
+# 최적화 산출물 (로컬 전용)
+result.csv
+extracted_vdata.csv
+intermediate_log.csv
+Aggregated_Results.csv
+Archive/
+Generated_*/
+
+# 상태/잠금 파일
+config/*_State.csv
+config/history_log.json
+.vdata_run.lock
+.gb_run.lock
+.sim_start_time
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 에디터
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 환경 변수 (절대 커밋 금지)
+.env
+*.env.*

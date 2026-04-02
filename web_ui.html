@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vdata Optimizer — Web GUI</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22253a;
+    --border: #2e3148;
+    --accent: #5b6af5;
+    --accent2: #7c8cf8;
+    --success: #34c97d;
+    --danger: #e0514a;
+    --warning: #f0a732;
+    --text: #c8cde8;
+    --text-dim: #7880a4;
+    --text-bright: #eef0ff;
+    --cyan: #5bc8e8;
+    --mono: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── 헤더 ─────────────────────────────────────────────── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: -0.3px;
+  }
+  header h1 span { color: var(--accent2); }
+  .status-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    margin-left: auto;
+    transition: background .4s;
+    flex-shrink: 0;
+  }
+  .status-dot.running { background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.4 } }
+  #status-text { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+
+  /* ── 메인 레이아웃 ────────────────────────────────────── */
+  .layout { display: flex; height: calc(100vh - 53px); }
+  nav {
+    width: 180px;
+    min-width: 180px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 12px 0;
+    overflow-y: auto;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    color: var(--text-dim);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    border-left: 3px solid transparent;
+    transition: all .15s;
+    cursor: pointer;
+  }
+  nav a:hover { color: var(--text); background: var(--surface2); }
+  nav a.active { color: var(--accent2); border-left-color: var(--accent); background: rgba(91,106,245,.08); }
+  nav a .icon { font-size: 16px; width: 20px; text-align: center; }
+
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* ── 패널 ─────────────────────────────────────────────── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 12px 18px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-bright);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-body { padding: 18px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .col { flex: 1; min-width: 200px; }
+
+  /* ── 입력 ─────────────────────────────────────────────── */
+  label { font-size: 12px; color: var(--text-dim); display: block; margin-bottom: 4px; }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-bright);
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  select option { background: var(--surface2); }
+
+  /* ── 버튼 ─────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter .15s, opacity .15s;
+    white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.15); }
+  .btn:active { filter: brightness(.9); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #000; }
+  .btn-danger  { background: var(--danger);  color: #fff; }
+  .btn-warning { background: var(--warning); color: #000; }
+  .btn-ghost   { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* ── 테이블 그리드 ────────────────────────────────────── */
+  .grid-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; font-size: 12px; }
+  th { background: var(--surface2); color: var(--cyan); font-weight: 600; }
+  td input { background: transparent; border: none; color: var(--text-bright); padding: 2px 4px; width: 100%; outline: none; font-size: 12px; font-family: var(--mono); }
+  td input:focus { background: rgba(91,106,245,.1); border-radius: 3px; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .del-btn { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 15px; padding: 0 4px; }
+
+  /* ── 터미널 ───────────────────────────────────────────── */
+  #terminal-wrap { margin-top: 20px; }
+  #terminal {
+    background: #080b12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    height: 280px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    color: #9fefa0;
+  }
+  .term-line-ts  { color: #555e7a; }
+  .term-line-ok  { color: var(--success); }
+  .term-line-err { color: var(--danger); }
+  .term-line-warn{ color: var(--warning); }
+  .term-line-info{ color: var(--cyan); }
+
+  /* ── 경로 배너 ────────────────────────────────────────── */
+  .path-bar {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .path-bar span { color: var(--cyan); flex: 1; word-break: break-all; }
+
+  /* ── 탭 콘텐츠 ────────────────────────────────────────── */
+  .tab-page { display: none; }
+  .tab-page.active { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ── 섹션 타이틀 ──────────────────────────────────────── */
+  .section-title { font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 10px; text-transform: uppercase; letter-spacing: .5px; }
+
+  /* ── 도움말 박스 ──────────────────────────────────────── */
+  .help-box { background: var(--surface2); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 12.5px; color: var(--text); line-height: 1.7; }
+  .help-box b { color: var(--accent2); }
+
+  /* ── 통계 카드 ────────────────────────────────────────── */
+  .stat-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat-card { flex: 1; min-width: 90px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; text-align: center; }
+  .stat-card .val { font-size: 24px; font-weight: 700; color: var(--text-bright); }
+  .stat-card .lbl { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .stat-card.ok  .val { color: var(--success); }
+  .stat-card.err .val { color: var(--danger); }
+  .stat-card.wrn .val { color: var(--warning); }
+  .stat-card.inf .val { color: var(--cyan); }
+
+  hr.divider { border: none; border-top: 1px solid var(--border); margin: 6px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ <span>Vdata</span> Optimizer</h1>
+  <div id="cwd-header" style="font-size:12px;color:var(--text-dim);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw;"></div>
+  <div id="status-text">대기 중</div>
+  <div class="status-dot" id="status-dot"></div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar">
+    <a class="active" onclick="showTab('run',this)"><span class="icon">▶</span> 제어</a>
+    <a onclick="showTab('nit',this)"><span class="icon">💡</span> Nit</a>
+    <a onclick="showTab('doe',this)"><span class="icon">🧬</span> DOE</a>
+    <a onclick="showTab('volt',this)"><span class="icon">⚡</span> 전압</a>
+    <a onclick="showTab('clean',this)"><span class="icon">🗑</span> 정리</a>
+    <a onclick="showTab('help',this)"><span class="icon">📖</span> 매뉴얼</a>
+  </nav>
+
+  <main id="main-area">
+
+    <!-- ── 제어 탭 ────────────────────────────────────── -->
+    <div class="tab-page active" id="tab-run">
+
+      <div class="panel">
+        <div class="panel-header">📁 작업 폴더 설정</div>
+        <div class="panel-body row">
+          <div class="col">
+            <label>경로 (비워두면 현재 실행 위치 사용)</label>
+            <input type="text" id="targetPath" placeholder="/home/user/project/sim">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn btn-success" onclick="applyDir()">경로 적용</button>
+          </div>
+        </div>
+        <div class="panel-body" style="padding-top:0;">
+          <div class="path-bar">📂 <span id="cwd-display">로딩 중...</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">🚀 실행 제어</div>
+        <div class="panel-body">
+          <div class="row" style="margin-bottom:12px;">
+            <div>
+              <label>최대 루프 횟수</label>
+              <input type="number" id="maxRuns" value="20" min="1" style="width:90px;">
+            </div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" onclick="startLoop()">🔄 루프 시작</button>
+            <button class="btn btn-success" onclick="startSingle()">▶ 단일 실행</button>
+            <button class="btn btn-danger" onclick="stopSim()">⏹ 강제 중지</button>
+            <button class="btn btn-ghost" onclick="extractResult()">📊 결과 취합</button>
+            <button class="btn btn-ghost" style="color:var(--danger);" onclick="resetState()">🧹 상태 초기화</button>
+          </div>
+
+          <hr class="divider" style="margin:14px 0;">
+
+          <div class="stat-grid" id="stats-grid">
+            <div class="stat-card inf"><div class="val" id="s-total">—</div><div class="lbl">전체</div></div>
+            <div class="stat-card ok"><div class="val" id="s-passed">—</div><div class="lbl">완료</div></div>
+            <div class="stat-card inf"><div class="val" id="s-search">—</div><div class="lbl">탐색중</div></div>
+            <div class="stat-card err"><div class="val" id="s-stuck">—</div><div class="lbl">한계</div></div>
+            <div class="stat-card wrn"><div class="val" id="s-pending">—</div><div class="lbl">대기</div></div>
+            <div class="stat-card err"><div class="val" id="s-error">—</div><div class="lbl">오류</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">⚙️ 환경 설정</div>
+        <div class="panel-body">
+          <div class="row">
+            <div class="col">
+              <div class="section-title">디바이스 타입</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select id="deviceType" style="width:120px;">
+                  <option value="NMOS">NMOS</option>
+                  <option value="PMOS">PMOS</option>
+                </select>
+                <button class="btn btn-ghost btn-sm" onclick="apiCall('set_device',{type:document.getElementById('deviceType').value})">적용</button>
+              </div>
+            </div>
+            <div class="col">
+              <div class="section-title">서버 제어</div>
+              <button class="btn btn-danger btn-sm" onclick="shutdownServer()">🛑 GUI 서버 종료</button>
+            </div>
+          </div>
+
+          <hr class="divider" style="margin:16px 0;">
+          <div class="section-title">TRAN 설정 덮어쓰기</div>
+          <div class="row">
+            <div><label>Step 1</label><input type="text" id="t_step1" value="0.2n" style="width:80px;"></div>
+            <div><label>Step 2</label><input type="text" id="t_step2" value="0.1u" style="width:80px;"></div>
+            <div><label>Frame 수</label><input type="number" id="t_frame" value="6" style="width:70px;"></div>
+            <div style="display:flex;align-items:flex-end;">
+              <button class="btn btn-ghost btn-sm" onclick="apiCall('set_tran',{step1:v('t_step1'),step2:v('t_step2'),frame_count:v('t_frame')})">모든 파일에 적용</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="terminal-wrap">
+        <div class="panel-header" style="border-radius:8px 8px 0 0;background:var(--surface2);border:1px solid var(--border);border-bottom:none;display:flex;justify-content:space-between;padding:10px 16px;">
+          <span>💻 실시간 로그</span>
+          <button class="btn btn-ghost btn-sm" onclick="clearTerminal()">지우기</button>
+        </div>
+        <div id="terminal">대기 중...</div>
+      </div>
+    </div>
+
+    <!-- ── Nit 탭 ─────────────────────────────────────── -->
+    <div class="tab-page" id="tab-nit">
+      <div class="panel">
+        <div class="panel-header">💡 Nit 기반 파일 생성</div>
+        <div class="panel-body">
+          <div class="help-box" style="margin-bottom:16px;">
+            <b>보간법</b>: Nit 값을 입력하면 Nit_Table.csv 기반으로 전류를 계산하여 파일 증식<br>
+            <b>매칭법</b>: 비워두면 Target_Nit.csv + Nit_to_Current_Table.csv 기반 자동 매칭
+          </div>
+          <div class="row">
+            <div class="col">
+              <label>태그 (선택)</label>
+              <input type="text" id="nitTag" placeholder="예: OLED">
+            </div>
+            <div class="col" style="flex:2;">
+              <label>Nit 값 (콤마 구분, 비워두면 매칭법)</label>
+              <input type="text" id="nitValues" placeholder="예: 10, 25.5, 50">
+            </div>
+          </div>
+          <div class="btn-group" style="margin-top:14px;">
+            <button class="btn btn-success" onclick="apiCall('generate_nit',{nits:v('nitValues'),suffix:v('nitTag')})">Nit 환경 구축 실행</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">📑 Default_Target 기반 증식</div>
+        <div class="panel-body">
+          <div class="help-box" style="margin-bottom:14px;">
+            <b>config/Default_Target.csv</b>에 정의된 타겟 전류 목록으로 원본 파일을 단순 복제합니다.
+          </div>
+          <div class="row">
+            <div><label>태그 (선택)</label><input type="text" id="genTag" placeholder="예: Clone" style="width:140px;"></div>
+            <div style="display:flex;align-items:flex-end;">
+              <button class="btn btn-primary" onclick="apiCall('generate_targets',{suffix:v('genTag')})">파일 복제 실행</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── DOE 탭 ─────────────────────────────────────── -->
+    <div class="tab-page" id="tab-doe">
+      <div class="panel">
+        <div class="panel-header">🧬 DOE 변수 조합 생성</div>
+        <div class="panel-body">
+          <div class="row" style="margin-bottom:12px;align-items:flex-end;">
+            <div>
+              <label>생성 방식</label>
+              <select id="doeType" onchange="renderGrid()" style="width:220px;">
+                <option value="Split">Split — 케이스별 직접 입력</option>
+                <option value="Sweep">Sweep — 범위 자동 분할</option>
+                <option value="Combi">Combi — 교차 조합</option>
+              </select>
+            </div>
+            <div><label>태그</label><input type="text" id="doeTag" placeholder="예: TLS" style="width:100px;"></div>
+            <button class="btn btn-success" onclick="submitGrid('doe')">파일 생성</button>
+          </div>
+          <div class="grid-wrap" id="doeGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 전압 탭 ─────────────────────────────────────── -->
+    <div class="tab-page" id="tab-volt">
+      <div class="panel">
+        <div class="panel-header">⚡ 수동 전압(Vdata) 일괄 주입</div>
+        <div class="panel-body">
+          <div class="help-box" style="margin-bottom:12px;">
+            VD_R255/G/B 라인에 지정 전압을 직접 삽입한 복제 파일을 생성합니다. Tag와 Target은 비워도 자동 생성됩니다.
+          </div>
+          <div class="row" style="margin-bottom:12px;align-items:flex-end;">
+            <div><label>태그</label><input type="text" id="voltTag" placeholder="예: Vset" style="width:100px;"></div>
+            <button class="btn btn-success" onclick="submitGrid('volt')">전압 주입 파일 생성</button>
+          </div>
+          <div class="grid-wrap" id="voltGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 파일 정리 탭 ───────────────────────────────── -->
+    <div class="tab-page" id="tab-clean">
+      <div class="panel">
+        <div class="panel-header">🗑 확장자별 일괄 삭제</div>
+        <div class="panel-body">
+          <div class="help-box" style="margin-bottom:14px;">
+            현재 폴더의 확장자를 스캔 후 선택 삭제합니다. <b>.sp/.in</b>는 추가 경고, <b>.py</b>는 텍스트 입력 확인이 필요합니다.
+          </div>
+          <div class="btn-group" style="margin-bottom:14px;">
+            <button class="btn btn-success" onclick="scanExtensions()">🔍 확장자 스캔</button>
+          </div>
+          <div class="row" style="align-items:flex-end;gap:10px;">
+            <div>
+              <label>감지된 확장자</label>
+              <select id="extSelect" style="width:160px;">
+                <option value="">스캔을 먼저 실행하세요</option>
+              </select>
+            </div>
+            <button class="btn btn-danger" onclick="deleteExtension()">일괄 삭제</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── 매뉴얼 탭 ───────────────────────────────────── -->
+    <div class="tab-page" id="tab-help">
+      <div class="panel">
+        <div class="panel-header">📖 통합 매뉴얼</div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+
+          <div class="help-box">
+            <b>▶ 제어 탭 — 실행 흐름</b><br>
+            1. 작업 폴더 경로를 지정하고 <b>경로 적용</b>을 누릅니다.<br>
+            2. <b>루프 시작</b>: 목표 오차 이하가 될 때까지 자동으로 sspp 실행 → 파이썬 최적화를 반복합니다.<br>
+            3. <b>단일 실행</b>: 루프 없이 현재 폴더의 모든 .in/.sp 파일을 1회만 실행 후 결과를 취합합니다.<br>
+            4. <b>결과 취합</b>: .measure.out 파일을 스캔해 Aggregated_Results.csv를 생성합니다.
+          </div>
+
+          <div class="help-box">
+            <b>💡 Nit 탭 — 두 가지 모드</b><br>
+            <b>보간법</b>: Nit 값을 입력 → config/Nit_Table.csv 기반으로 R/G/B 전류를 선형 보간하여 파일 증식.<br>
+            처음 실행 시 템플릿 파일이 생성됩니다. 엑셀로 작성 후 재실행하세요.<br><br>
+            <b>매칭법</b>: Nit 비워두기 → Target_Nit.csv(태그/MaxNit/TargetNit) + Nit_to_Current_Table.csv 조합으로<br>
+            가장 가까운 전류값을 찾아 파일을 복제합니다.
+          </div>
+
+          <div class="help-box">
+            <b>🧬 DOE 탭 — 세 가지 방식</b><br>
+            <b>Split</b>: 각 케이스의 파라미터 값을 행마다 직접 입력합니다. (L_ch=0.5u, W_ch=1.0u…)<br>
+            <b>Sweep</b>: Start/End/Count를 지정하면 균등 분할된 값들로 모든 조합을 생성합니다.<br>
+            <b>Combi</b>: 각 변수에 콤마로 값 목록을 입력하면 전체 교차 조합(카르테시안 곱)을 생성합니다.
+          </div>
+
+          <div class="help-box">
+            <b>⚡ 전압 탭</b><br>
+            VD_R255/G255/B255 라인 아래 전압값을 지정된 Vdata 조합으로 교체한 파일을 일괄 생성합니다.<br>
+            Tag는 생성 파일명 접미사, Target_Currents는 config/Target_Current.csv에 기록됩니다.
+          </div>
+
+          <div class="help-box">
+            <b>config/ 폴더 설정 파일 목록</b><br>
+            • <b>Target_Current.csv</b>: 파일명, R/G/B 목표 전류<br>
+            • <b>Initial_Step.csv</b>: 채널별 초기 탐색 보폭/범위 (R/G/B, step, min, max)<br>
+            • <b>info.csv</b>: 채널 소자 타입 (NMOS/PMOS)<br>
+            • <b>Error_Limit.csv</b>: 목표 오차율 (%, 기본 3.0)<br>
+            • <b>Mode_Settings.csv</b>: FAST/NORMAL 모드 TRAN 파라미터<br>
+            • <b>history_log.json</b>: 이전 결과 mtime 캐시 (자동 관리)
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── 유틸 ─────────────────────────────────────────────────────────────────────
+const v = id => document.getElementById(id).value;
+let logOffset = 0;
+let isRunning = false;
+
+function apiCall(action, payload = {}) {
+  return fetch('/api', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, payload })
+  }).then(r => r.json()).catch(e => ({ ok: false, error: String(e) }));
+}
+
+// ── 탭 전환 ────────────────────────────────────────────────────────────────
+function showTab(name, el) {
+  document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  el.classList.add('active');
+  if (name === 'doe') { if (!document.getElementById('doeGrid').innerHTML) renderGrid(); }
+  if (name === 'volt') { if (!document.getElementById('voltGrid').innerHTML) renderVoltGrid(); }
+}
+
+// ── 경로 적용 ─────────────────────────────────────────────────────────────
+async function applyDir() {
+  const path = v('targetPath');
+  const res = await apiCall('change_dir', { target_path: path });
+  if (res.cwd) {
+    document.getElementById('cwd-display').textContent = res.cwd;
+    document.getElementById('cwd-header').textContent = res.cwd;
+  }
+}
+
+// ── 실행 제어 ─────────────────────────────────────────────────────────────
+function startLoop() { apiCall('start_loop', { runs: v('maxRuns') }); }
+function startSingle() { apiCall('start_single', {}); }
+function stopSim() { apiCall('stop_sim'); }
+function extractResult() { apiCall('extract_result'); }
+function resetState() {
+  if (confirm('진행 상태 파일을 모두 삭제하시겠습니까?')) apiCall('reset_state');
+}
+function shutdownServer() {
+  if (confirm('GUI 서버를 종료하시겠습니까?')) {
+    apiCall('shutdown').then(() => alert('서버가 종료되었습니다. 탭을 닫아주세요.'));
+  }
+}
+
+// ── 확장자 스캔/삭제 ──────────────────────────────────────────────────────
+async function scanExtensions() {
+  const res = await apiCall('get_extensions');
+  const sel = document.getElementById('extSelect');
+  sel.innerHTML = '';
+  if (!res.extensions || res.extensions.length === 0) {
+    sel.innerHTML = '<option value="">확장자 없음</option>';
+    return;
+  }
+  res.extensions.forEach(e => sel.innerHTML += `<option value="${e}">${e}</option>`);
+}
+
+function deleteExtension() {
+  const ext = v('extSelect');
+  if (!ext) return alert('삭제할 확장자를 선택하세요.');
+  if (ext === '.sp' || ext === '.in') {
+    if (!confirm(`⚠️ [${ext}]은 시뮬레이션 원본 파일입니다. 정말 삭제하시겠습니까?`)) return;
+  } else if (ext === '.py') {
+    const ans = prompt(`🚨 파이썬 파일 삭제는 매우 위험합니다!\n진행하려면 '삭제확인'을 입력하세요:`);
+    if (ans !== '삭제확인') { alert('취소되었습니다.'); return; }
+  } else {
+    if (!confirm(`현재 폴더의 모든 ${ext} 파일을 삭제하시겠습니까?`)) return;
+  }
+  apiCall('delete_extension', { ext }).then(() => setTimeout(scanExtensions, 1200));
+}
+
+// ── 그리드 ───────────────────────────────────────────────────────────────
+let _cols = [];
+function buildTable(cols, rows) {
+  _cols = cols;
+  let h = `<table><thead><tr>`;
+  cols.forEach(c => h += `<th>${c}</th>`);
+  h += `<th style="width:32px;text-align:center;"><button class="btn btn-success btn-sm" onclick="addRow(this)" style="padding:2px 8px;">+</button></th></tr></thead><tbody>`;
+  rows.forEach(row => {
+    h += '<tr>';
+    row.forEach(val => h += `<td><input type="text" value="${val}"></td>`);
+    h += `<td style="text-align:center;"><button class="del-btn" onclick="this.closest('tr').remove()">🗑</button></td></tr>`;
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function addRow(btn) {
+  const tbody = btn.closest('table').querySelector('tbody');
+  const tr = document.createElement('tr');
+  let h = _cols.map(() => '<td><input type="text"></td>').join('');
+  h += `<td style="text-align:center;"><button class="del-btn" onclick="this.closest('tr').remove()">🗑</button></td>`;
+  tr.innerHTML = h;
+  tbody.appendChild(tr);
+  tr.querySelector('input').focus();
+}
+
+function renderGrid() {
+  const t = v('doeType');
+  const el = document.getElementById('doeGrid');
+  if (t === 'Split')
+    el.innerHTML = buildTable(['L_ch','W_ch','Vth_offset'], [['0.5u','1.0u','0.1'],['0.6u','1.2u','0.2']]);
+  else if (t === 'Sweep')
+    el.innerHTML = buildTable(['Variable','Start','End','Count','Unit'], [['L_ch','0.5','1.0','3','u'],['Vth_offset','0.1','0.2','2','']]);
+  else
+    el.innerHTML = buildTable(['Variable','Values'], [['L_ch','0.5u, 0.6u, 0.7u'],['W_ch','1.0u, 1.2u']]);
+}
+
+function renderVoltGrid() {
+  document.getElementById('voltGrid').innerHTML = buildTable(
+    ['Vdata_R','Vdata_G','Vdata_B','Target_Currents','Tag'],
+    [['3.5','3.6','3.7','4.5e-9 / 3.2e-9 / 5.1e-9','Vset1'],['3.0','3.1','3.2','','Vset2']]
+  );
+}
+
+function getGridData(id) {
+  const table = document.getElementById(id).querySelector('table');
+  if (!table) return [];
+  const headers = Array.from(table.querySelectorAll('th')).slice(0,-1).map(th => th.innerText.trim());
+  return Array.from(table.querySelectorAll('tbody tr')).map(tr => {
+    const inputs = Array.from(tr.querySelectorAll('input'));
+    const row = {};
+    headers.forEach((h, i) => row[h] = inputs[i] ? inputs[i].value : '');
+    return row;
+  });
+}
+
+function submitGrid(t) {
+  if (t === 'doe')
+    apiCall('generate_doe', { type: v('doeType'), suffix: v('doeTag'), gridData: getGridData('doeGrid') });
+  else
+    apiCall('generate_voltage', { suffix: v('voltTag'), gridData: getGridData('voltGrid') });
+}
+
+// ── 로그 폴링 ─────────────────────────────────────────────────────────────
+let _logBuffer = [];
+
+function colorLine(line) {
+  if (/[✅🎉💾]/.test(line)) return `<span class="term-line-ok">${escHtml(line)}</span>`;
+  if (/[❌🚨🛑]/.test(line)) return `<span class="term-line-err">${escHtml(line)}</span>`;
+  if (/[⚠️💡]/.test(line)) return `<span class="term-line-warn">${escHtml(line)}</span>`;
+  if (/[▶️🔄📊📁⏳]/.test(line)) return `<span class="term-line-info">${escHtml(line)}</span>`;
+  const tsMatch = line.match(/^(\[\d{2}:\d{2}:\d{2}\])\s?(.*)/s);
+  if (tsMatch) return `<span class="term-line-ts">${escHtml(tsMatch[1])}</span> ${escHtml(tsMatch[2])}`;
+  return escHtml(line);
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let _clearPending = false;
+function clearTerminal() { _clearPending = true; _logBuffer = []; document.getElementById('terminal').innerHTML = ''; }
+
+async function pollLogs() {
+  try {
+    const res = await fetch('/status');
+    const data = await res.json();
+
+    // 상태 업데이트
+    isRunning = data.running;
+    document.getElementById('status-dot').className = 'status-dot' + (isRunning ? ' running' : '');
+    document.getElementById('status-text').textContent = isRunning ? '실행 중' : '대기 중';
+
+    // CWD 업데이트
+    if (data.cwd) {
+      document.getElementById('cwd-display').textContent = data.cwd;
+      document.getElementById('cwd-header').textContent = data.cwd;
+    }
+
+    // 통계 업데이트
+    if (data.stats) {
+      const s = data.stats;
+      ['total','passed','search','stuck','pending','error'].forEach(k => {
+        const el = document.getElementById('s-' + k);
+        if (el) el.textContent = s[k] !== undefined ? s[k] : '—';
+      });
+    }
+
+    // 로그 업데이트
+    const newLogs = data.logs || [];
+    if (newLogs.length > 0) {
+      const term = document.getElementById('terminal');
+      const wasBottom = term.scrollTop + term.clientHeight >= term.scrollHeight - 20;
+      term.innerHTML = newLogs.map(colorLine).join('\n');
+      if (wasBottom) term.scrollTop = term.scrollHeight;
+    }
+  } catch (e) { /* 서버 종료 후 정상적으로 실패 가능 */ }
+}
+
+// 초기 렌더
+renderGrid();
+renderVoltGrid();
+pollLogs();
+setInterval(pollLogs, 800);
+</script>
+</body>
+</html>

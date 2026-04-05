@@ -8,7 +8,7 @@ import argparse
 import webbrowser
 import os
 
-from server import start_server, _server
+from server import start_server
 
 
 def main():

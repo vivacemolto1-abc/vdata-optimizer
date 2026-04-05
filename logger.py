@@ -7,7 +7,7 @@ import threading
 from datetime import datetime
 
 _lock = threading.Lock()
-LOG_BUFFER: list = []
+LOG_BUFFER = []
 MAX_BUFFER = 2000
 
 

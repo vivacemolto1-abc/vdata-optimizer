@@ -33,12 +33,21 @@ Aggregated_Results.csv
 Archive/
 Generated_*/
 
-# 상태/잠금 파일
+# 상태/잠금 파일 (어느 depth 폴더에서 생성되든 제외)
 config/*_State.csv
+**/config/*_State.csv
 config/history_log.json
+**/config/history_log.json
+config/Default_Target.csv
+**/config/Default_Target.csv
+config/Transition_Error.csv
+**/config/Transition_Error.csv
 .vdata_run.lock
 .gb_run.lock
 .sim_start_time
+
+# 루트 레벨 런타임 config (작업 중 자동 생성)
+/config/
 
 # OS
 .DS_Store

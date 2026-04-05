@@ -31,7 +31,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
 
 
 # server 인스턴스를 모듈 레벨에서 참조할 수 있도록 전역 보관
-_server: ThreadingHTTPServer | None = None
+_server = None
 
 
 def _read_ui() -> bytes:
@@ -55,26 +55,65 @@ def _ok(handler):
 # ── 통계 집계 ──────────────────────────────────────────────────────────────
 def _parse_stats() -> dict:
     """
-    result.csv, config/*_State.csv를 파싱해 간단한 진행 통계를 반환합니다.
-    실제 실행 중 상태는 core.process_optimization_step 내에서 관리되므로
-    여기서는 파일 기반으로 추정 통계를 제공합니다.
+    result.csv, config/*_State.csv를 파싱해 진행 통계를 반환합니다.
+    - passed : result.csv에서 모든 채널이 error_limit 이내인 타겟
+    - stuck  : result.csv에 있지만 한 채널이라도 error_limit 초과
+    - search : State.csv 파일이 있고 아직 result.csv에 없는 타겟
+    - pending: .sp/.in 파일만 있고 State.csv·result.csv 모두 없는 타겟
     """
     import glob as g
-    total = len(g.glob("*.in") + g.glob("*.sp"))
-    passed = 0
+
+    sp_files = g.glob("*.in") + g.glob("*.sp")
+    all_names = set(os.path.splitext(f)[0] for f in sp_files)
+    total = len(all_names)
+
+    # Error_Limit.csv 읽기
+    error_limit = 3.0
+    limit_file = os.path.join("config", "Error_Limit.csv")
+    if os.path.exists(limit_file):
+        try:
+            with open(limit_file, "r", encoding="utf-8-sig") as f:
+                error_limit = float(f.read().strip())
+        except Exception:
+            pass
+
+    # result.csv → passed / stuck 분류
+    passed_set, stuck_set = set(), set()
     if os.path.exists("result.csv"):
-        names = set()
+        target_errors = {}
         with open("result.csv", "r", encoding="utf-8-sig") as f:
             for line in f:
-                if line.strip() and not line.startswith("Target_Name"):
-                    names.add(line.split(",")[0].strip())
-        passed = len(names)
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) >= 6 and line.strip() and not line.startswith("Target_Name"):
+                    name = parts[0]
+                    try:
+                        err = abs(float(parts[5]))
+                        target_errors.setdefault(name, []).append(err)
+                    except ValueError:
+                        pass
+        for name, errors in target_errors.items():
+            if all(e <= error_limit for e in errors):
+                passed_set.add(name)
+            else:
+                stuck_set.add(name)
+
+    done_set = passed_set | stuck_set
+
+    # config/*_State.csv → 탐색 중인 타겟
+    has_state = set()
+    for sf in g.glob(os.path.join("config", "*_State.csv")):
+        name = os.path.basename(sf).replace("_State.csv", "")
+        if name in all_names and name not in done_set:
+            has_state.add(name)
+
+    pending = len(all_names - done_set - has_state)
+
     return {
         "total": total,
-        "passed": passed,
-        "search": max(0, total - passed),
-        "stuck": 0,
-        "pending": 0,
+        "passed": len(passed_set),
+        "search": len(has_state),
+        "stuck": len(stuck_set),
+        "pending": pending,
         "error": 0,
     }
 
